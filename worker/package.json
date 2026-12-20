@@ -1,13 +1,13 @@
 {
-  "name": "uplus-wol-worker",
+  "name": "remote-pc-switch-worker",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:init:local": "wrangler d1 execute uplus-wol-db --local --file=./schema.sql",
-    "db:init:remote": "wrangler d1 execute uplus-wol-db --remote --file=./schema.sql",
+    "db:init:local": "wrangler d1 execute remote-pc-switch-db --local --file=./schema.sql",
+    "db:init:remote": "wrangler d1 execute remote-pc-switch-db --remote --file=./schema.sql",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

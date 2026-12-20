@@ -463,7 +463,7 @@ private fun SettingsDialog(
                     value = workerUrl,
                     onValueChange = { workerUrl = it },
                     label = { Text("Worker URL (https://...)") },
-                    placeholder = { Text("https://uplus-wol-worker.xxx.workers.dev") },
+                    placeholder = { Text("https://remote-pc-switch.xxx.workers.dev") },
                     singleLine = true,
                     isError = workerUrl.isNotBlank() && !urlValid,
                     modifier = Modifier.fillMaxWidth(),

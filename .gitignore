@@ -7,7 +7,7 @@
 worker/.dev.vars
 esp32/include/secrets.h
 esp32/src/secrets.h
-esp32/arduino/uplus_wol_esp32/secrets.h
+esp32/arduino/*/secrets.h
 android/local.properties
 android/*.jks
 android/*.keystore

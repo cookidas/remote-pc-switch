@@ -478,7 +478,7 @@ export async function handleRequest(
   const method = request.method.toUpperCase();
 
   if (method === "GET" && path === "/api/health") {
-    return json({ ok: true, service: "uplus-wol-worker", serverTime: now });
+    return json({ ok: true, service: "remote-pc-switch", serverTime: now });
   }
 
   if (method === "GET" && path === "/api/status") {

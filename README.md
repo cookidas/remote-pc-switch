@@ -42,14 +42,14 @@
 PowerShell에서 `worker` 폴더로 이동 후 실행:
 
 ```powershell
-cd "E:\Project\U+ WOL app\worker"
+cd "worker"
 npm install
 
 # 1. Cloudflare 브라우저 로그인
 npx wrangler login
 
 # 2. 무료 D1 데이터베이스 생성 (출력되는 database_id를 복사)
-npx wrangler d1 create uplus-wol-db
+npx wrangler d1 create remote-pc-switch-db
 ```
 
 1. `worker/wrangler.toml`의 `REPLACE_WITH_YOUR_D1_DATABASE_ID`를 방금 발급된 `database_id`로 교체
@@ -67,13 +67,13 @@ npm run db:init:remote
 npx wrangler secret put APP_API_TOKEN
 npx wrangler secret put DEVICE_API_TOKEN
 
-# 배포! (출력되는 https://uplus-wol-worker.xxx.workers.dev 주소 메모)
+# 배포! (출력되는 https://remote-pc-switch.xxx.workers.dev 주소 메모)
 npm run deploy
 ```
 
 정상 배포 확인:
 ```powershell
-curl https://uplus-wol-worker.본인서브도메인.workers.dev/api/health
+curl https://remote-pc-switch.본인서브도메인.workers.dev/api/health
 ```
 
 ---
@@ -83,7 +83,7 @@ curl https://uplus-wol-worker.본인서브도메인.workers.dev/api/health
 ### 2-1. 드라이버 및 도구 설치
 1. **CP2102 USB 드라이버**: Windows에서 자동 인식되지 않으면 Silicon Labs의 `CP210x Universal Windows Driver` 설치
 2. **VS Code**에서 **PlatformIO IDE** 확장 설치
-3. VS Code로 `E:\Project\U+ WOL app\esp32` 폴더 열기
+3. VS Code로 프로젝트의 `esp32` 폴더 열기
 
 ### 2-2. 설정 파일 작성
 1. `esp32/include/secrets.example.h`를 복사해 `esp32/include/secrets.h` 생성 (Git에 올라가지 않음)
@@ -163,12 +163,12 @@ curl https://uplus-wol-worker.본인서브도메인.workers.dev/api/health
 3. 하단 **Artifacts**에서 `remote-pc-switch-debug-apk` 다운로드 → 스마트폰에 `app-debug.apk` 설치
 
 ### 방법 B: Android Studio에서 직접 빌드
-1. Android Studio로 `E:\Project\U+ WOL app\android` 폴더 열기
+1. Android Studio로 프로젝트의 `android` 폴더 열기
 2. 휴대폰 USB 디버깅 연결 후 **Run** 또는 **Build → Build APK(s)** 실행
 
 ### 앱 초기 설정 & 위젯 추가
 1. 앱 실행 후 우측 상단 톱니바퀴(설정)에서 입력:
-   - **Worker URL**: `https://uplus-wol-worker.xxx.workers.dev`
+   - **Worker URL**: `https://remote-pc-switch.xxx.workers.dev`
    - **APP_API_TOKEN**: Step 1에서 등록한 앱 전용 토큰
    - **Device ID**: `main-pc`
 2. 안드로이드 홈 화면 빈 공간을 길게 눌러 **위젯 → Remote PC Switch 위젯** 추가

@@ -1,4 +1,4 @@
-name = "uplus-wol-worker"
+name = "remote-pc-switch"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 
@@ -12,7 +12,7 @@ ESP_HEARTBEAT_WRITE_MS = "10000"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "uplus-wol-db"
-# Run: npx wrangler d1 create uplus-wol-db
+database_name = "remote-pc-switch-db"
+# Run: npx wrangler d1 create remote-pc-switch-db
 # Then paste the generated database_id below.
-database_id = "3ba13933-50d5-4933-aa75-56c4b31403c9"
+database_id = "a8faeae3-c3dd-4164-bd42-0c1f674487f5"

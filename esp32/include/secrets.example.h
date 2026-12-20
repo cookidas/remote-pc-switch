@@ -10,8 +10,8 @@
 #define WIFI_PASSWORD         "YOUR_WIFI_PASSWORD"
 
 // --- 2. Cloudflare Worker API 설정 ---
-// 끝에 슬래시(/) 없이 입력하세요. 예: "https://uplus-wol-worker.myname.workers.dev"
-#define WORKER_BASE_URL       "https://uplus-wol-worker.YOUR_SUBDOMAIN.workers.dev"
+// 끝에 슬래시(/) 없이 입력하세요. 예: "https://remote-pc-switch.myname.workers.dev"
+#define WORKER_BASE_URL       "https://remote-pc-switch.YOUR_SUBDOMAIN.workers.dev"
 // `npx wrangler secret put DEVICE_API_TOKEN` 으로 등록한 ESP32 전용 토큰
 #define DEVICE_API_TOKEN      "CHANGE_ME_DEVICE_API_TOKEN"
 #define DEVICE_ID             "main-pc"

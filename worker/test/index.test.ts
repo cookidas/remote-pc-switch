@@ -241,13 +241,13 @@ function makeReq(path: string, method = "GET", token?: string, body?: unknown): 
   });
 }
 
-describe("uplus-wol-worker API", () => {
+describe("remote-pc-switch worker API", () => {
   it("allows unauthenticated health check", async () => {
     const db = new FakeD1Database();
     const res = await handleRequest(makeReq("/api/health"), makeEnv(db), 1000);
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data).toMatchObject({ ok: true, service: "uplus-wol-worker" });
+    expect(data).toMatchObject({ ok: true, service: "remote-pc-switch" });
   });
 
   it("enforces separate tokens for app and ESP32 endpoints", async () => {
