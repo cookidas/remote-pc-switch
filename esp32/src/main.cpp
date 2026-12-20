@@ -22,6 +22,10 @@
 #include <ping/ping_sock.h>
 #endif
 
+#ifndef PWR_SW_SHUTDOWN_MS
+#define PWR_SW_SHUTDOWN_MS 1000
+#endif
+
 namespace {
 
 constexpr uint32_t WDT_TIMEOUT_SEC = 30;
@@ -37,10 +41,12 @@ bool gTimeSynced = false;
 const char* getModeLabel() {
 #if WAKE_MODE == WAKE_MODE_GPIO && STATUS_MODE == STATUS_MODE_GPIO
   return "gpio";
-#elif WAKE_MODE == WAKE_MODE_WOL && (STATUS_MODE == STATUS_MODE_PING || STATUS_MODE == STATUS_MODE_TCP)
-  return "wol";
+#elif WAKE_MODE == WAKE_MODE_GPIO
+  return "gpio_wake";
+#elif STATUS_MODE == STATUS_MODE_GPIO
+  return "wol_led";
 #else
-  return "hybrid";
+  return "wol";
 #endif
 }
 
@@ -351,7 +357,27 @@ void executeCommand(const String& commandId, const String& action, bool currentP
     return;
   }
 
+  if (action == "shutdown") {
+    // Safety interlock: NEVER pulse PWR_SW for shutdown if PC is already OFF!
+    if (!currentPcOnline) {
+      Serial.println("[SAFE] PC is already OFF; skipping shutdown pulse to prevent power-on.");
+      sendAck(commandId, action, true, "skipped_already_off", "PC is already OFF", false);
+      return;
+    }
+    pulsePowerSwitch(PWR_SW_SHUTDOWN_MS);
+    delay(400);
+    const bool afterOnline = isPcOnline();
+    sendAck(commandId, action, true, "shutdown_pwr_sw", "", afterOnline);
+    return;
+  }
+
   if (action == "force_off") {
+    // Safety interlock: skip force_off if PC is already OFF
+    if (!currentPcOnline) {
+      Serial.println("[SAFE] PC is already OFF; skipping force_off pulse.");
+      sendAck(commandId, action, true, "skipped_already_off", "PC is already OFF", false);
+      return;
+    }
     pulsePowerSwitch(PWR_SW_FORCE_OFF_MS);
     delay(500);
     const bool afterOnline = isPcOnline();
@@ -372,12 +398,12 @@ void executeCommand(const String& commandId, const String& action, bool currentP
     return;
   }
 
-  if (action == "force_off") {
+  if (action == "shutdown" || action == "force_off") {
     sendAck(commandId,
             action,
             false,
             "unsupported_in_wol_mode",
-            "Switch WAKE_MODE to WAKE_MODE_GPIO for force_off",
+            "Switch WAKE_MODE to WAKE_MODE_GPIO for power off",
             currentPcOnline);
     return;
   }

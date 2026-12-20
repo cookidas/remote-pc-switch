@@ -439,7 +439,7 @@ describe("remote-pc-switch worker API", () => {
     expect(await statusRes.json()).toMatchObject({ espOnline: false });
   });
 
-  it("supports force_off command and rejects unknown actions", async () => {
+  it("supports shutdown and force_off commands and rejects unknown actions", async () => {
     const db = new FakeD1Database();
     const env = makeEnv(db);
 
@@ -450,10 +450,18 @@ describe("remote-pc-switch worker API", () => {
     );
     expect(badRes.status).toBe(400);
 
+    const shutdownRes = await handleRequest(
+      makeReq("/api/command", "POST", env.APP_API_TOKEN, { action: "shutdown" }),
+      env,
+      5_000_000,
+    );
+    expect(shutdownRes.status).toBe(202);
+    expect(await shutdownRes.json()).toMatchObject({ ok: true, action: "shutdown" });
+
     const okRes = await handleRequest(
       makeReq("/api/command", "POST", env.APP_API_TOKEN, { action: "force_off" }),
       env,
-      5_000_000,
+      5_000_500,
     );
     expect(okRes.status).toBe(202);
     expect(await okRes.json()).toMatchObject({ ok: true, action: "force_off" });

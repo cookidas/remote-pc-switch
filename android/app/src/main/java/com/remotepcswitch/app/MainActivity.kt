@@ -1,15 +1,24 @@
 ﻿package com.remotepcswitch.app
 
+import android.content.Context
+import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,7 +47,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -51,20 +59,25 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -83,6 +96,26 @@ private val AppDarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFF94A3B8),
     error = Color(0xFFEF4444),
 )
+
+private const val FORCE_OFF_HOLD_MS = 2000L
+
+private fun triggerHaptic(context: Context, heavy: Boolean) {
+    val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+        manager?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+    if (vibrator?.hasVibrator() != true) return
+
+    val effect = if (heavy) {
+        VibrationEffect.createOneShot(140L, 255)
+    } else {
+        VibrationEffect.createOneShot(45L, 180)
+    }
+    vibrator.vibrate(effect)
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,7 +142,6 @@ private fun WolMainScreen() {
     var isSendingCommand by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSettingsDialog by remember { mutableStateOf(!config.isConfigured) }
-    var showForceOffConfirm by remember { mutableStateOf(false) }
 
     fun refreshStatus(silent: Boolean = false) {
         if (!config.isConfigured) {
@@ -140,10 +172,10 @@ private fun WolMainScreen() {
                     action == "wake" && resp.pcOnline -> "PC가 이미 켜져 있습니다."
                     action == "wake" && !resp.espOnline -> "켜기 명령을 예약했지만 ESP32가 오프라인입니다."
                     action == "wake" -> "PC 켜기 신호를 전송했습니다. (최대 5초 내 동작)"
-                    else -> "강제 종료 신호를 전송했습니다. (전원 버튼 5초 누름)"
+                    action == "shutdown" -> "PC 정상 종료 신호를 전송했습니다. (전원 버튼 1초 누름)"
+                    else -> "PC 강제 종료 신호를 전송했습니다. (전원 버튼 5.5초 누름)"
                 }
                 snackbarHostState.showSnackbar(msg)
-                // Poll a few times so UI reflects ESP32 ACK / boot state quickly
                 repeat(3) {
                     delay(4000)
                     val poll = WolApiClient.fetchStatus(config)
@@ -210,66 +242,70 @@ private fun WolMainScreen() {
                 onOpenSettings = { showSettingsDialog = true },
             )
 
-            // 2. Primary One-Tap Wake Button
-            val pcAlreadyOn = status?.pcOnline == true && status?.espOnline == true
-            Button(
-                onClick = { triggerCommand("wake") },
-                enabled = config.isConfigured && !isSendingCommand && !pcAlreadyOn,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF0284C7),
-                    contentColor = Color.White,
-                    disabledContainerColor = Color(0xFF1E293B),
-                    disabledContentColor = Color(0xFF64748B),
-                ),
-            ) {
-                if (isSendingCommand) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = Color.White,
-                        strokeWidth = 2.5.dp,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("신호 전송 중...", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.PowerSettingsNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = if (pcAlreadyOn) "PC가 이미 켜져 있습니다" else "PC 켜기",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            // 2. Context-Aware Primary Power Control
+            val espOnline = status?.espOnline == true
+            val pcOnline = status?.pcOnline == true && espOnline
+            val supportsHardwarePowerOff =
+                status?.espMode == "gpio" || status?.espMode == "gpio_wake"
 
-            // 3. Hardware GPIO Force-Off (only shown when ESP32 is in GPIO/Hybrid mode)
-            val supportsHardwarePower = status?.espMode == "gpio" || status?.espMode == "hybrid"
-            if (supportsHardwarePower) {
-                OutlinedButton(
-                    onClick = { showForceOffConfirm = true },
-                    enabled = config.isConfigured && !isSendingCommand && status?.espOnline == true,
+            if (pcOnline && supportsHardwarePowerOff) {
+                HoldToPowerOffButton(
+                    enabled = config.isConfigured && !isSendingCommand,
+                    isSending = isSendingCommand,
+                    onShutdown = { triggerCommand("shutdown") },
+                    onForceOff = { triggerCommand("force_off") },
+                )
+            } else {
+                Button(
+                    onClick = {
+                        triggerHaptic(context, heavy = false)
+                        triggerCommand("wake")
+                    },
+                    enabled = config.isConfigured && !isSendingCommand && !pcOnline,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = Color(0xFFFCA5A5),
+                        .height(76.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF0284C7),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF1E293B),
+                        disabledContentColor = Color(0xFF64748B),
                     ),
                 ) {
-                    Icon(Icons.Rounded.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("강제 종료 (전원 버튼 5초 누름)", fontWeight = FontWeight.SemiBold)
+                    if (isSendingCommand) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = Color.White,
+                            strokeWidth = 2.5.dp,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("신호 전송 중...", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (pcOnline) "PC가 켜져 있습니다" else "PC 켜기",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+
+                if (pcOnline && !supportsHardwarePowerOff) {
+                    Text(
+                        text = "현재 WOL 모드입니다. 포토커플러(GPIO 모드)로 전환하면 이 버튼이 'PC 끄기'로 활성화됩니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
-            // 4. Device Details Card
+            // 3. Device Details Card
             if (status != null) {
                 DeviceDetailsCard(status = status!!)
             }
@@ -294,30 +330,190 @@ private fun WolMainScreen() {
             },
         )
     }
+}
 
-    if (showForceOffConfirm) {
-        AlertDialog(
-            onDismissRequest = { showForceOffConfirm = false },
-            title = { Text("PC를 강제 종료할까요?") },
-            text = {
-                Text("저장되지 않은 작업이 손실될 수 있습니다. PC가 완전히 멈췄을 때만 사용해 주세요.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showForceOffConfirm = false
-                        triggerCommand("force_off")
-                    },
+@Composable
+private fun HoldToPowerOffButton(
+    enabled: Boolean,
+    isSending: Boolean,
+    onShutdown: () -> Unit,
+    onForceOff: () -> Unit,
+) {
+    val context = LocalContext.current
+    val pressScope = rememberCoroutineScope()
+    val currentOnShutdown by rememberUpdatedState(onShutdown)
+    val currentOnForceOff by rememberUpdatedState(onForceOff)
+
+    var isPressing by remember { mutableStateOf(false) }
+    var isDraggedOut by remember { mutableStateOf(false) }
+    var isForceOffArmed by remember { mutableStateOf(false) }
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+
+    val baseBg = when {
+        !enabled -> Color(0xFF1E293B)
+        isDraggedOut -> Color(0xFF334155)
+        isForceOffArmed -> Color(0xFFDC2626)
+        else -> Color(0xFF9A3412)
+    }
+    val borderColor = when {
+        !enabled -> Color(0xFF334155)
+        isDraggedOut -> Color(0xFF64748B)
+        isForceOffArmed -> Color(0xFFFCA5A5)
+        isPressing -> Color(0xFFFB923C)
+        else -> Color(0xFFEA580C)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(84.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(baseBg)
+                .border(1.5.dp, borderColor, RoundedCornerShape(20.dp))
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+
+                        isPressing = true
+                        isDraggedOut = false
+                        isForceOffArmed = false
+                        holdProgress = 0f
+
+                        // 1st haptic feedback: press recognized (normal shutdown armed)
+                        triggerHaptic(context, heavy = false)
+
+                        val startTime = System.currentTimeMillis()
+                        val holdTimerJob: Job = pressScope.launch {
+                            while (true) {
+                                val elapsed = System.currentTimeMillis() - startTime
+                                val progress = (elapsed.toFloat() / FORCE_OFF_HOLD_MS).coerceIn(0f, 1f)
+                                holdProgress = progress
+                                if (elapsed >= FORCE_OFF_HOLD_MS) {
+                                    if (!isDraggedOut) {
+                                        isForceOffArmed = true
+                                        // 2nd haptic feedback: force-off threshold reached
+                                        triggerHaptic(context, heavy = true)
+                                    }
+                                    break
+                                }
+                                delay(16L)
+                            }
+                        }
+
+                        var cancelled = true
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                if (change == null) {
+                                    cancelled = true
+                                    break
+                                }
+
+                                val margin = 32f
+                                val outOfBounds = change.position.x < -margin ||
+                                    change.position.x > size.width + margin ||
+                                    change.position.y < -margin ||
+                                    change.position.y > size.height + margin
+                                isDraggedOut = outOfBounds
+
+                                if (!change.pressed) {
+                                    change.consume()
+                                    cancelled = outOfBounds
+                                    break
+                                }
+                            }
+                        } finally {
+                            holdTimerJob.cancel()
+                            val armedForceOff = isForceOffArmed
+                            isPressing = false
+                            isDraggedOut = false
+                            isForceOffArmed = false
+                            holdProgress = 0f
+
+                            if (!cancelled) {
+                                if (armedForceOff) {
+                                    currentOnForceOff()
+                                } else {
+                                    currentOnShutdown()
+                                }
+                            }
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            // Smooth red fill bar while holding down toward force-off
+            if (isPressing && !isDraggedOut && holdProgress > 0f && !isForceOffArmed) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .fillMaxWidth(holdProgress)
+                        .background(Color(0xFFDC2626).copy(alpha = 0.78f)),
+                )
+            }
+
+            if (isSending) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = Color.White,
+                        strokeWidth = 2.5.dp,
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "종료 신호 전송 중...",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 ) {
-                    Text("강제 종료 실행", color = MaterialTheme.colorScheme.error)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (isForceOffArmed) Icons.Rounded.Warning else Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = when {
+                                isDraggedOut -> "놓으면 취소됩니다"
+                                isForceOffArmed -> "손을 떼면 강제 종료!"
+                                isPressing -> "계속 누르면 강제 종료..."
+                                else -> "PC 끄기"
+                            },
+                            color = Color.White,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = when {
+                            isDraggedOut -> "버튼 영역 밖으로 벗어났습니다"
+                            isForceOffArmed -> "취소하려면 손가락을 버튼 밖으로 미세요"
+                            isPressing -> "지금 놓으면 정상 종료 (1초)"
+                            else -> "짧게 누르기: 정상 종료 · 2초 꾹 누르기: 강제 종료"
+                        },
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForceOffConfirm = false }) {
-                    Text("취소")
-                }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -523,17 +719,22 @@ private fun SettingsDialog(
 }
 
 private fun formatMode(mode: String?): String = when (mode) {
-    "gpio" -> "F_PANEL 하드웨어 (PWR_SW + LED)"
+    "gpio" -> "F_PANEL 하드웨어 (켜기·끄기 + LED)"
+    "gpio_wake" -> "GPIO 스위치 + 네트워크 상태"
+    "wol_led" -> "네트워크 WOL + LED 감지"
     "wol" -> "네트워크 WOL + Ping"
     "hybrid" -> "혼합 모드 (Hybrid)"
     else -> "미확인"
 }
 
 private fun formatCommandResult(result: String): String = when (result) {
-    "pulsed_pwr_sw" -> "전원 버튼 입력 완료"
-    "forced_off_pwr_sw" -> "강제 종료 완료"
+    "pulsed_pwr_sw" -> "전원 켜기 입력 완료"
+    "shutdown_pwr_sw" -> "정상 종료 입력 완료 (1초)"
+    "forced_off_pwr_sw" -> "강제 종료 입력 완료 (5.5초)"
     "skipped_already_on" -> "이미 켜져 있어 무시됨 (안전)"
+    "skipped_already_off" -> "이미 꺼져 있어 무시됨 (안전)"
     "sent_wol" -> "WOL 매직 패킷 전송 완료"
+    "unsupported_in_wol_mode" -> "WOL 모드에서는 원격 끄기 미지원"
     "expired" -> "시간 만료됨 (ESP32 오프라인)"
     else -> result
 }

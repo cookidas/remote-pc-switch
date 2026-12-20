@@ -10,7 +10,7 @@ export interface Env {
   ESP_HEARTBEAT_WRITE_MS?: string;
 }
 
-export type CommandAction = "wake" | "force_off";
+export type CommandAction = "wake" | "shutdown" | "force_off";
 
 export interface DeviceRow {
   id: string;
@@ -30,7 +30,7 @@ export interface DeviceRow {
   updated_at: number;
 }
 
-const VALID_ACTIONS = new Set<CommandAction>(["wake", "force_off"]);
+const VALID_ACTIONS = new Set<CommandAction>(["wake", "shutdown", "force_off"]);
 const DEVICE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 
 function json(data: unknown, status = 200): Response {

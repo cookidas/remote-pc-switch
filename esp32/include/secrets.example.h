@@ -36,6 +36,7 @@
 #define PIN_PWR_SW            26      // 출력 핀 (부팅 글리치 없는 안전 핀)
 #define PIN_PWR_SW_ACTIVE_LOW false   // PC817/Active-High 릴레이: false, Active-Low 릴레이 모듈: true
 #define PWR_SW_PULSE_MS       500     // PC 켜기용 짧게 누르기 (0.5초)
+#define PWR_SW_SHUTDOWN_MS    1000    // PC 정상 종료용 누르기 (1.0초)
 #define PWR_SW_FORCE_OFF_MS   5500    // 강제 종료용 길게 누르기 (5.5초)
 
 #define PIN_PWR_LED_SENSE     27      // 입력 핀 (INPUT_PULLUP 사용)
