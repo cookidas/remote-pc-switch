@@ -150,10 +150,12 @@ void onPingEnd(esp_ping_handle_t hdl, void* args) {
 
 bool checkPcViaPing() {
   ip_addr_t targetAddr;
+  memset(&targetAddr, 0, sizeof(targetAddr));
   if (!ipaddr_aton(PC_IP_ADDR, &targetAddr)) {
     Serial.printf("[PING] Invalid PC_IP_ADDR: %s\n", PC_IP_ADDR);
     return false;
   }
+  IP_SET_TYPE_VAL(targetAddr, IPADDR_TYPE_V4);
 
   PingContext ctx;
   esp_ping_config_t config = ESP_PING_DEFAULT_CONFIG();
@@ -385,7 +387,12 @@ void executeCommand(const String& commandId, const String& action, bool currentP
 }
 
 void pollWorker() {
+  static int lastLoggedPcState = -1;
   const bool pcOnline = isPcOnline();
+  if (lastLoggedPcState != (pcOnline ? 1 : 0)) {
+    lastLoggedPcState = pcOnline ? 1 : 0;
+    Serial.printf("[STATE] PC is now %s (%s)\n", pcOnline ? "ONLINE" : "OFFLINE", PC_IP_ADDR);
+  }
 
   JsonDocument reqDoc;
   reqDoc["deviceId"] = DEVICE_ID;
