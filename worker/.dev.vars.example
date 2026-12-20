@@ -1,0 +1,6 @@
+# Copy this file to .dev.vars for local `npm run dev` testing.
+# For production, run:
+#   npx wrangler secret put APP_API_TOKEN
+#   npx wrangler secret put DEVICE_API_TOKEN
+APP_API_TOKEN=change-me-app-token-use-32-random-chars
+DEVICE_API_TOKEN=change-me-device-token-use-32-random-chars

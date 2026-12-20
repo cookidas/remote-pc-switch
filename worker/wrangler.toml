@@ -1,0 +1,18 @@
+name = "uplus-wol-worker"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+
+[vars]
+DEFAULT_DEVICE_ID = "main-pc"
+DEFAULT_DEVICE_NAME = "My PC"
+ESP_OFFLINE_TIMEOUT_MS = "30000"
+WAKE_TTL_MS = "60000"
+ESP_POLL_INTERVAL_MS = "5000"
+ESP_HEARTBEAT_WRITE_MS = "10000"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "uplus-wol-db"
+# Run: npx wrangler d1 create uplus-wol-db
+# Then paste the generated database_id below.
+database_id = "3ba13933-50d5-4933-aa75-56c4b31403c9"

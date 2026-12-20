@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Remote PC Switch</string>
+    <string name="widget_name">Remote PC Switch 위젯</string>
+    <string name="widget_description">홈 화면에서 PC 상태를 확인하고 원클릭으로 전원을 켭니다.</string>
+</resources>

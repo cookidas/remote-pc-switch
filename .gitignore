@@ -1,0 +1,33 @@
+# Secrets & local configs
+.env
+.env.*
+*보안토큰*.txt
+*token*.txt
+*secret*.txt
+worker/.dev.vars
+esp32/include/secrets.h
+esp32/src/secrets.h
+esp32/arduino/uplus_wol_esp32/secrets.h
+android/local.properties
+android/*.jks
+android/*.keystore
+
+# Node / Wrangler
+node_modules/
+worker/.wrangler/
+worker/dist/
+
+# PlatformIO
+esp32/.pio/
+esp32/.vscode/.browse.c_cpp.db*
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
