@@ -11,6 +11,8 @@ esp32/arduino/*/secrets.h
 android/local.properties
 android/*.jks
 android/*.keystore
+android/*secret*.txt
+*.apk
 
 # Node / Wrangler
 node_modules/
