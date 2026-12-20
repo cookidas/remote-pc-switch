@@ -57,14 +57,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,6 +104,8 @@ private val AppDarkColors = darkColorScheme(
 )
 
 private const val FORCE_OFF_HOLD_MS = 2000L
+private const val AUTO_REFRESH_DURATION_MS = 180_000L
+private const val AUTO_REFRESH_INTERVAL_MS = 5_000L
 
 private fun triggerHaptic(context: Context, heavy: Boolean) {
     val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -133,6 +141,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun WolMainScreen() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -142,6 +151,9 @@ private fun WolMainScreen() {
     var isSendingCommand by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSettingsDialog by remember { mutableStateOf(!config.isConfigured) }
+    var isResumed by remember { mutableStateOf(true) }
+    var autoRefreshUntilMs by remember { mutableLongStateOf(0L) }
+    var autoRefreshRemainingSec by remember { mutableIntStateOf(0) }
 
     fun refreshStatus(silent: Boolean = false) {
         if (!config.isConfigured) {
@@ -167,34 +179,70 @@ private fun WolMainScreen() {
         scope.launch {
             isSendingCommand = true
             val res = WolApiClient.sendCommand(config, action = action)
+            isSendingCommand = false
             res.onSuccess { resp ->
+                autoRefreshUntilMs = System.currentTimeMillis() + AUTO_REFRESH_DURATION_MS
                 val msg = when {
                     action == "wake" && resp.pcOnline -> "PC가 이미 켜져 있습니다."
                     action == "wake" && !resp.espOnline -> "켜기 명령을 예약했지만 ESP32가 오프라인입니다."
-                    action == "wake" -> "PC 켜기 신호를 전송했습니다. (최대 5초 내 동작)"
-                    action == "shutdown" -> "PC 정상 종료 신호를 전송했습니다. (전원 버튼 1초 누름)"
-                    else -> "PC 강제 종료 신호를 전송했습니다. (전원 버튼 5.5초 누름)"
+                    action == "wake" -> "PC 켜기 신호를 전송했습니다. (3분간 5초마다 자동 새로고침)"
+                    action == "shutdown" -> "PC 정상 종료 신호를 전송했습니다. (3분간 5초마다 자동 새로고침)"
+                    else -> "PC 강제 종료 신호를 전송했습니다. (3분간 5초마다 자동 새로고침)"
                 }
                 snackbarHostState.showSnackbar(msg)
-                repeat(3) {
-                    delay(4000)
-                    val poll = WolApiClient.fetchStatus(config)
-                    poll.onSuccess { fetched ->
-                        status = fetched
-                        errorMessage = null
-                        WolWidgetProvider.pushStatusToWidgets(context, fetched)
-                    }
-                }
             }.onFailure { err ->
                 snackbarHostState.showSnackbar(err.message ?: "명령 전송에 실패했습니다.")
             }
-            isSendingCommand = false
         }
     }
 
-    LaunchedEffect(config) {
-        if (config.isConfigured) {
-            refreshStatus()
+    // Refresh once whenever the app opens or returns to the foreground
+    DisposableEffect(lifecycleOwner, config) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isResumed = true
+                    if (config.isConfigured) {
+                        refreshStatus()
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    isResumed = false
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Auto-refresh every 5 seconds for 3 minutes after pressing wake/shutdown/force_off
+    LaunchedEffect(config, isResumed, autoRefreshUntilMs) {
+        if (!config.isConfigured || !isResumed || autoRefreshUntilMs <= 0L) {
+            autoRefreshRemainingSec = 0
+            return@LaunchedEffect
+        }
+        var nextFetchAt = System.currentTimeMillis() + AUTO_REFRESH_INTERVAL_MS
+        while (true) {
+            val now = System.currentTimeMillis()
+            val remainingMs = autoRefreshUntilMs - now
+            if (remainingMs <= 0L) {
+                autoRefreshRemainingSec = 0
+                break
+            }
+            autoRefreshRemainingSec = ((remainingMs + 999L) / 1000L).toInt()
+            if (now >= nextFetchAt) {
+                nextFetchAt = now + AUTO_REFRESH_INTERVAL_MS
+                val poll = WolApiClient.fetchStatus(config)
+                poll.onSuccess { fetched ->
+                    status = fetched
+                    errorMessage = null
+                    WolWidgetProvider.pushStatusToWidgets(context, fetched)
+                }
+            }
+            delay(1000L)
         }
     }
 
@@ -239,6 +287,7 @@ private fun WolMainScreen() {
                 status = status,
                 isLoading = isLoading,
                 errorMessage = errorMessage,
+                autoRefreshRemainingSec = autoRefreshRemainingSec,
                 onOpenSettings = { showSettingsDialog = true },
             )
 
@@ -523,6 +572,7 @@ private fun StatusCard(
     status: DeviceStatus?,
     isLoading: Boolean,
     errorMessage: String?,
+    autoRefreshRemainingSec: Int,
     onOpenSettings: () -> Unit,
 ) {
     val (label, subLabel, dotColor) = when {
@@ -570,6 +620,16 @@ private fun StatusCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (autoRefreshRemainingSec > 0) {
+                val mins = autoRefreshRemainingSec / 60
+                val secs = autoRefreshRemainingSec % 60
+                Text(
+                    text = "자동 새로고침 중 · 5초 간격 (${mins}분 ${secs}초 남음)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             if (!isConfigured) {
                 TextButton(onClick = onOpenSettings) {
                     Text("지금 설정하기 →")
